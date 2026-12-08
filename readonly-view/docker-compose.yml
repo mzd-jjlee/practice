@@ -1,0 +1,24 @@
+# 읽기 전용 뷰 실습용 PostgreSQL. 가짜 TQ-MES 운영 DB 역할을 한다.
+# 비밀번호는 로컬 실습 전용 값이다.
+services:
+  db:
+    image: postgres:16
+    container_name: mst-practice-readonly-view
+    environment:
+      POSTGRES_DB: tqmes
+      POSTGRES_USER: mes_admin          # MES 업체 계정 (운영 DB 주인)
+      POSTGRES_PASSWORD: admin_pw
+    ports:
+      - "55432:5432"
+    volumes:
+      # 컨테이너를 처음 만들 때 파일 이름 순서대로 한 번 실행된다
+      - ./sql:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mes_admin -d tqmes"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

@@ -1,0 +1,75 @@
+# 데이터를 가진 프로그램(DB). 파드가 죽어도 데이터가 남도록 저장 공간을 따로 요청한다.
+# ~/projects/practice/readonly-view의 docker-compose.yml과 나란히 놓고 비교해 본다.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pg-secret
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: practice_pw      # 로컬 실습 전용 값
+---
+apiVersion: v1
+kind: PersistentVolumeClaim           # "디스크 1Gi를 달라"는 요청. compose의 volumes에 해당
+metadata:
+  name: pg-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pg
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate                    # 디스크를 한 파드만 잡을 수 있어서, 옛 파드를 먼저 내리고 새로 띄운다
+  selector:
+    matchLabels:
+      app: pg
+  template:
+    metadata:
+      labels:
+        app: pg
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          env:
+            - name: POSTGRES_DB
+              value: practice
+            - name: POSTGRES_PASSWORD
+              valueFrom:              # 비밀번호를 YAML에 직접 적지 않고 Secret에서 가져온다
+                secretKeyRef:
+                  name: pg-secret
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pg-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg
+spec:
+  selector:
+    app: pg
+  ports:
+    - port: 5432
+      targetPort: 5432

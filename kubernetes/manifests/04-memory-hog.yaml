@@ -1,0 +1,16 @@
+# 메모리 상한(64Mi)보다 많이(약 300MB) 쓰려는 파드. 상한을 넘는 순간 강제 종료된다(OOMKilled).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: memory-hog
+spec:
+  restartPolicy: Never
+  containers:
+    - name: hog
+      image: python:3.12-alpine
+      command: ["python", "-c", "import time; a = b'x' * (300 * 1024 * 1024); time.sleep(3600)"]
+      resources:
+        requests:
+          memory: 32Mi
+        limits:
+          memory: 64Mi

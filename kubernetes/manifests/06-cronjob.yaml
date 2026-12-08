@@ -1,0 +1,18 @@
+# 정해진 시각마다 Job을 만들어 돌린다. 리눅스의 cron과 같은 표기를 쓴다.
+# 여기서는 확인하기 쉽게 1분마다 돈다.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: load-every-minute
+spec:
+  schedule: "* * * * *"
+  successfulJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: load
+              image: busybox:1.36
+              command: ["sh", "-c", "date; echo '주기 적재 완료'"]

@@ -1,0 +1,15 @@
+# 한 번 돌고 끝나는 작업. 배치 처리(데이터 적재, 집계)가 이 모양이다.
+# 실패하면 backoffLimit 횟수까지 다시 시도한다.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: load-once
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: load
+          image: busybox:1.36
+          command: ["sh", "-c", "echo '가짜 적재 시작'; sleep 5; echo '1,450건 적재 완료'"]

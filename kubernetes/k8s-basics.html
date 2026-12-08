@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쿠버네티스 기초</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2128; --muted: #667085; --line: #d5dae1; --soft: #eef1f5;
+    --ui: #1f6feb; --ui-s: #e7f0ff;         /* 화면·서버 */
+    --core: #6b4fbb; --core-s: #efeaff;     /* 흐름 조정 */
+    --rule: #b0307a; --rule-s: #fde9f3;     /* 규칙 방식 */
+    --llm: #b4540a; --llm-s: #ffeeda;       /* LLM 방식 */
+    --tool: #0f7b5f; --tool-s: #def5ec;     /* 조회·검색 */
+    --data: #47586e; --data-s: #e6ebf1;     /* 데이터 */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --panel: #1c2128; --text: #e6e9ee; --muted: #9aa4b2; --line: #343c47; --soft: #232a33;
+      --ui: #6aa6ff; --ui-s: #1d2c44; --core: #b39dff; --core-s: #2b2445; --rule: #f08cc0; --rule-s: #3d1c2e;
+      --llm: #f0a35a; --llm-s: #3a2812; --tool: #5fd0ad; --tool-s: #16332a; --data: #a9b6c6; --data-s: #262e38;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.6 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 19px; margin: 52px 0 4px; padding-top: 8px; }
+  h2 .n { color: var(--muted); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  p { margin: 6px 0 12px; }
+  .lead, .cap { color: var(--muted); }
+  .cap { font-size: 13px; margin: 8px 0 0; }
+  code, .mono { font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .scroll { overflow-x: auto; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
+  nav a { font-size: 13px; text-decoration: none; color: var(--text); border: 1px solid var(--line);
+          background: var(--panel); border-radius: 999px; padding: 3px 11px; }
+  nav a:hover { border-color: var(--ui); color: var(--ui); }
+
+  /* 색 묶음 */
+  .ui { --c: var(--ui); --s: var(--ui-s); }   .core { --c: var(--core); --s: var(--core-s); }
+  .rule { --c: var(--rule); --s: var(--rule-s); } .llm { --c: var(--llm); --s: var(--llm-s); }
+  .tool { --c: var(--tool); --s: var(--tool-s); } .data { --c: var(--data); --s: var(--data-s); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--muted); margin-top: 12px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 5px; }
+
+  /* 함수 칩 */
+  .fn { display: inline-block; font: 12px/1.4 ui-monospace, Menlo, monospace; border-radius: 6px; padding: 2px 7px;
+        border: 1px solid var(--c); background: var(--s); color: var(--text); white-space: nowrap; }
+  .fn b { color: var(--c); font-weight: 600; }
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .chain .to { color: var(--muted); }
+
+  /* 상자 그림 */
+  .box { border: 1px solid var(--c); background: var(--s); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+  .box > b { display: block; color: var(--c); font-size: 14px; }
+  .box small { display: block; color: var(--muted); font-size: 12px; line-height: 1.45; margin-top: 2px; }
+  .layers { display: grid; gap: 6px; }
+  .layer { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: stretch; }
+  .layer > .name { font-size: 12px; color: var(--muted); display: flex; align-items: center; }
+  .layer > .cells { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .vdown { text-align: center; color: var(--muted); line-height: 1; font-size: 16px; padding-left: 102px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+
+  /* 화면 목업 */
+  .mock { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 14px; font-size: 13px; }
+  .mock .pill { display: inline-block; border: 1px solid var(--line); background: var(--panel); border-radius: 999px;
+                padding: 2px 9px; font-size: 12px; margin: 0 4px 4px 0; }
+  .mock .bubble { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; margin-top: 6px; }
+  .mock .mk { font-size: 10px; font-weight: 700; border-radius: 3px; padding: 0 4px; background: var(--ui-s); color: var(--ui); }
+  .mock .mk.d { background: var(--llm-s); color: var(--llm); }
+  .mock .bar { display: flex; gap: 6px; margin-top: 12px; }
+  .mock .bar span { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 9px; }
+  .mock .bar .in { flex: 1; color: var(--muted); }
+  .mock .bar .go { background: var(--ui); color: #fff; border-color: var(--ui); }
+  .num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px;
+         font-weight: 700; color: #fff; background: var(--core); margin-right: 6px; flex: none; }
+  .notes { display: grid; gap: 8px; align-content: start; }
+  .notes > div { display: flex; align-items: flex-start; font-size: 13.5px; }
+
+  /* 결정 나무 */
+  .tree { display: grid; gap: 6px; }
+  .q { display: grid; grid-template-columns: minmax(180px, 1fr) 26px minmax(200px, 1.2fr); align-items: center; gap: 6px; }
+  .q .if { border: 1px dashed var(--rule); border-radius: 8px; padding: 6px 10px; font-size: 13px; background: var(--panel); }
+  .q .ar { color: var(--muted); text-align: center; }
+  .q .then { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .else { color: var(--muted); font-size: 12px; padding-left: 14px; }
+
+  /* 파이프 그림 */
+  .pipe { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; }
+  .pipe .st { flex: 1 1 150px; min-width: 0; border: 1px solid var(--c); background: var(--s); border-radius: 10px; padding: 9px 11px; }
+  .pipe .st b { color: var(--c); font-size: 13px; display: block; }
+  .pipe .st .ex { font: 12px/1.5 ui-monospace, Menlo, monospace; margin-top: 4px; overflow-wrap: anywhere; }
+  .pipe .st small { color: var(--muted); font-size: 11.5px; display: block; margin-top: 3px; }
+  .pipe .ar { flex: 0 0 26px; display: grid; place-items: center; color: var(--muted); }
+  .bars { display: grid; gap: 5px; font-size: 12.5px; margin-top: 10px; }
+  .bars .b { display: grid; grid-template-columns: 220px 1fr 44px; gap: 8px; align-items: center; }
+  .bars .track { background: var(--soft); border-radius: 4px; height: 12px; }
+  .bars .fill { background: var(--tool); border-radius: 4px; height: 12px; }
+  .bars .no .fill { background: var(--line); }
+
+  /* 표·행렬 */
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+  .matrix td, .matrix th { text-align: center; }
+  .matrix td:first-child, .matrix th:first-child { text-align: left; }
+  .matrix th.v { font: 11.5px ui-monospace, Menlo, monospace; white-space: nowrap; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--tool); }
+
+  /* 반복 그림 */
+  .loopwrap { border: 2px dashed var(--llm); border-radius: 12px; padding: 12px; position: relative; margin: 8px 0; }
+  .loopwrap > .tag { position: absolute; top: -11px; left: 14px; background: var(--panel); padding: 0 8px;
+                     font-size: 12px; color: var(--llm); font-weight: 600; }
+
+  /* SVG */
+  svg { display: block; width: 100%; height: auto; min-width: 760px; }
+  svg text { fill: var(--text); font: 12px -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  svg .m { fill: var(--muted); font-size: 11px; }
+  svg .mono { font: 11.5px ui-monospace, Menlo, monospace; }
+  svg .life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+  svg .msg { stroke: var(--text); stroke-width: 1.4; fill: none; }
+  svg .ret { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 5 4; }
+  svg .head rect { stroke: var(--c); fill: var(--s); }
+  svg .head text { font-weight: 600; fill: var(--c); }
+  svg .act { fill: var(--s); stroke: var(--c); }
+  svg .ah { fill: var(--text); }  svg .ahm { fill: var(--muted); }
+  svg .band { fill: var(--soft); }
+
+  @media (max-width: 720px) {
+    .grid2, .grid3 { grid-template-columns: 1fr; }
+    .layer { grid-template-columns: 1fr; } .vdown { padding-left: 0; }
+    .q { grid-template-columns: 1fr; } .q .ar { transform: rotate(90deg); }
+    .bars .b { grid-template-columns: 1fr 60px 40px; }
+  }
+
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 9px;
+         border: 1px solid var(--c); color: var(--c); background: var(--s); white-space: nowrap; }
+  .open { --c: var(--llm); --s: var(--llm-s); } .fixed { --c: var(--tool); --s: var(--tool-s); }
+  .cols { display: grid; grid-template-columns: 1fr 44px 1fr; gap: 0; align-items: center; }
+  .cols .mid { text-align: center; color: var(--muted); font-size: 12px; line-height: 1.3; }
+  .stackv { display: grid; gap: 8px; }
+  .srv { border: 2px solid var(--c); border-radius: 12px; padding: 12px; background: var(--panel); position: relative; }
+  .srv > .cap2 { position: absolute; top: -10px; left: 12px; background: var(--panel); padding: 0 8px;
+                 font-size: 12px; font-weight: 600; color: var(--c); }
+  .meter { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 8px; align-items: center; font-size: 12.5px; margin-top: 6px; }
+  .meter .track { background: var(--soft); border-radius: 4px; height: 10px; }
+  .meter .f { height: 10px; border-radius: 4px; }
+  .tbl { font: 12px/1.5 ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .tbl .h { background: var(--s); color: var(--c); font-weight: 600; padding: 3px 9px; border-bottom: 1px solid var(--line); }
+  .tbl .r { padding: 2px 9px; color: var(--muted); }
+  .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stepcard { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--panel); }
+  .stepcard .no { font-size: 12px; color: var(--muted); }
+  @media (max-width: 720px) { .cols, .steps3 { grid-template-columns: 1fr; } .cols .mid { transform: rotate(90deg); padding: 6px 0; }
+    .meter { grid-template-columns: 1fr; } }
+
+  .chip { display: inline-block; font: 12px/1.5 ui-monospace, Menlo, monospace; border: 1px solid var(--line); background: var(--bg);
+          border-radius: 999px; padding: 0 9px; margin: 2px 3px 2px 0; white-space: nowrap; }
+  .chip.on { border-color: var(--tool); color: var(--tool); background: var(--tool-s); }
+  .flowrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; align-items: stretch; }
+  .flowrow .stage { border: 1px solid var(--c); background: var(--s); border-radius: 10px; padding: 10px 11px; margin: 0 5px; min-width: 0; }
+  .flowrow .stage b { color: var(--c); font-size: 13.5px; display: block; }
+  .flowrow .stage small { color: var(--muted); font-size: 12px; line-height: 1.45; display: block; margin-top: 3px; }
+  .flowrow .stage .chips { margin-top: 6px; }
+  .band { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .band b { color: var(--text); }
+  .pat { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 16px; }
+  .pat h3 { margin-bottom: 4px; } .pat .sub { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+  .pat .pipe .st { flex: 1 1 110px; padding: 7px 9px; } .pat .pipe .st b { font-size: 12.5px; } .pat .pipe .st small { font-size: 11.5px; }
+  .pat dl { display: grid; grid-template-columns: 76px 1fr; gap: 3px 10px; font-size: 13px; margin: 10px 0 0; }
+  .pat dt { color: var(--muted); } .pat dd { margin: 0; }
+  .lv { display: grid; grid-template-columns: 110px 1fr 1fr 1fr; gap: 8px; font-size: 13px; }
+  .lv > div { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .lv > .h { background: none; border: none; color: var(--muted); font-size: 12px; padding: 0 10px; }
+  .lv > .n { background: var(--s); border-color: var(--c); color: var(--c); font-weight: 700; }
+  @media (max-width: 720px) { .flowrow { grid-template-columns: 1fr; gap: 8px; } .flowrow .stage { margin: 0; } .lv { grid-template-columns: 1fr; } }
+
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .cards { grid-template-columns: 1fr; } }
+
+  .node { border: 2px solid var(--c); border-radius: 12px; padding: 22px 10px 10px; position: relative; background: var(--panel); min-width: 0; }
+  .node > .nm { position: absolute; top: -10px; left: 12px; background: var(--panel); padding: 0 8px; font-size: 12px; font-weight: 700; color: var(--c); }
+  .node .cap3 { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+  .pod { display: inline-block; border: 1px solid var(--c); background: var(--s); color: var(--c); border-radius: 7px; padding: 3px 8px;
+         font: 600 12px/1.4 ui-monospace, Menlo, monospace; margin: 3px 3px 0 0; }
+  .pod.dead { text-decoration: line-through; opacity: .45; } .pod.new { box-shadow: 0 0 0 2px var(--tool); }
+  .nodes3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .nodes4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .bar { height: 14px; border-radius: 4px; background: var(--soft); overflow: hidden; display: flex; margin-top: 6px; }
+  .bar i { display: block; height: 100%; }
+  pre.yaml { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line);
+             font: 12.5px/1.6 ui-monospace, Menlo, monospace; white-space: pre; overflow-x: auto; }
+  pre.yaml .cm { color: var(--muted); } pre.yaml .hl { color: var(--llm); font-weight: 700; }
+  .ann { display: grid; gap: 8px; align-content: start; font-size: 13.5px; }
+  .ann div { border-left: 3px solid var(--llm); padding-left: 10px; }
+  @media (max-width: 720px) { .nodes3, .nodes4 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>쿠버네티스(k8s)가 무엇이고 왜 쓰는가</h1>
+  <p class="lead">학습용 · 2026-12-08 · 데이터 엔지니어가 알아 두면 좋은 수준까지</p>
+  <div class="card" style="margin-top:12px">
+    <b>한 줄로</b>
+    <p style="margin:6px 0 0">쿠버네티스는 <b>서버 여러 대를 하나로 묶고, 그 위에 컨테이너를 어디에 몇 개 띄울지 알아서 정하고, 죽으면 다시 살리는</b> 시스템입니다. k8s는 Kubernetes의 K와 s 사이 글자가 8개라서 붙은 줄임말입니다.</p>
+    <p class="cap">신흥MST 과제에는 쓰지 않습니다 (10절). 개념을 익히기 위한 문서이고, 직접 해 보는 실습은 이 폴더의 <span class="mono">README.md</span>에 있습니다.</p>
+  </div>
+  <nav>
+    <a href="#s1">1 어떤 문제를 푸는가</a><a href="#s2">2 서버 여러 대, 서비스 여러 개</a><a href="#s3">3 구성 요소</a><a href="#s4">4 원하는 상태를 적는다</a>
+    <a href="#s5">5 자주 보는 오브젝트</a><a href="#s6">6 자원 관리</a><a href="#s7">7 Docker Compose와 비교</a><a href="#s8">8 데이터 엔지니어에게</a>
+    <a href="#s9">9 명령 모음</a><a href="#s10">10 이 과제에는</a>
+  </nav>
+
+  <h2 id="s1"><span class="n">1</span>어떤 문제를 푸는가</h2>
+  <p>서버가 한 대일 때는 <span class="mono">docker compose up</span>이면 충분합니다. 여러 대가 되면 사람이 손으로 하기 어려운 일이 생깁니다.</p>
+  <div class="card scroll">
+    <table>
+      <tr><th style="width:230px">서버가 여러 대일 때 생기는 질문</th><th>손으로 하면</th><th>쿠버네티스가 하는 일</th></tr>
+      <tr><td>이 프로그램을 어느 서버에 올릴까</td><td>서버마다 남은 자원을 확인하고 엑셀에 적어 둠</td><td><b>배치(스케줄링)</b>: 남은 자리를 보고 알아서 고름</td></tr>
+      <tr><td>서버가 죽으면</td><td>알림을 받고 다른 서버에 다시 설치</td><td><b>자동 복구</b>: 다른 노드에 다시 띄움</td></tr>
+      <tr><td>요청이 몰리면</td><td>서버에 접속해 하나 더 띄우고 설정 수정</td><td><b>확장</b>: 개수를 늘리고 줄임</td></tr>
+      <tr><td>프로그램의 주소가 바뀌면</td><td>연결된 프로그램의 설정을 전부 고침</td><td><b>이름으로 찾기</b>: 고정된 이름을 주고 요청을 나눠 줌</td></tr>
+      <tr><td>새 버전을 올릴 때</td><td>밤에 내리고 올림</td><td><b>무중단 교체</b>: 하나씩 차례로 바꿈</td></tr>
+      <tr><td>한 프로그램이 자원을 다 쓰면</td><td>옆 프로그램이 같이 느려짐</td><td><b>자원 관리</b>: 보장량과 상한을 둠</td></tr>
+    </table>
+  </div>
+
+  <h2 id="s2"><span class="n">2</span>"서버가 여러 대이고 서비스가 많다"는 것</h2>
+  <p>데이터 플랫폼을 예로 들면, 띄워야 하는 프로그램이 이렇게 많습니다. 각각이 여러 개씩 떠야 하고 서로 연결돼야 합니다.</p>
+  <div class="card">
+    <div class="nodes4">
+      <div class="node ui" style="--c:var(--ui)"><span class="nm">서버 1</span><span class="pod ui">Airflow 웹</span><span class="pod ui">Airflow 스케줄러</span><span class="pod data">PostgreSQL</span></div>
+      <div class="node ui" style="--c:var(--ui)"><span class="nm">서버 2</span><span class="pod rule">Kafka 1</span><span class="pod core">Spark 일꾼</span><span class="pod core">Spark 일꾼</span></div>
+      <div class="node ui" style="--c:var(--ui)"><span class="nm">서버 3</span><span class="pod rule">Kafka 2</span><span class="pod tool">Trino</span><span class="pod core">Spark 일꾼</span></div>
+      <div class="node ui" style="--c:var(--ui)"><span class="nm">서버 4</span><span class="pod rule">Kafka 3</span><span class="pod tool">Superset</span><span class="pod ui">Airflow 작업</span><span class="pod ui">Airflow 작업</span></div>
+    </div>
+    <p class="cap">서버 4대에 프로그램 14개. 쿠버네티스 없이 하려면 "무엇을 어느 서버에 올렸는지"를 사람이 정하고 기억해야 합니다. 서버 3이 죽으면 Kafka 2, Trino, Spark 일꾼을 어디로 옮길지도 사람이 정해야 합니다.</p>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="card">
+      <h3>질문하신 이해에서 고칠 점</h3>
+      <p style="font-size:13.5px">"서버별로 서비스를 따로 띄우고 그것을 k8s로 관리한다"는 방향은 맞습니다. 다만 <b>어느 서버에 띄울지를 사람이 정하지 않는다</b>는 점이 다릅니다.</p>
+      <ul style="font-size:13.5px;padding-left:18px;margin:8px 0 0">
+        <li>사람은 "Kafka 3개, 서로 다른 서버에"라고만 적습니다.</li>
+        <li>쿠버네티스가 서버 4대를 <b>하나의 큰 자원 덩어리</b>처럼 보고 배치합니다.</li>
+        <li>서버를 "나누는" 것이 아니라 "묶는" 것입니다.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>언제 필요해지는가</h3>
+      <table>
+        <tr><th>상황</th><th>적당한 것</th></tr>
+        <tr><td>서버 1대, 프로그램 몇 개</td><td>Docker Compose</td></tr>
+        <tr><td>서버 2~3대, 프로그램이 잘 안 바뀜</td><td>서버마다 Compose, 또는 손으로</td></tr>
+        <tr><td>서버 여러 대, 프로그램이 많고 자주 바뀜</td><td>쿠버네티스</td></tr>
+        <tr><td>부하에 따라 늘리고 줄여야 함</td><td>쿠버네티스</td></tr>
+        <tr><td>여러 팀이 같은 서버들을 나눠 씀</td><td>쿠버네티스</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h2 id="s3"><span class="n">3</span>구성 요소</h2>
+  <p>클러스터는 <b>지휘하는 쪽(컨트롤 플레인)</b>과 <b>일하는 쪽(워커 노드)</b>으로 나뉩니다.</p>
+  <div class="card">
+    <div class="node core" style="--c:var(--core)"><span class="nm">컨트롤 플레인: 클러스터의 두뇌</span>
+      <div class="grid2" style="grid-template-columns:repeat(4,1fr);gap:8px">
+        <div class="box core"><b>API 서버</b><small>모든 요청이 들어오는 창구. <span class="mono">kubectl</span>이 여기에 말을 건다</small></div>
+        <div class="box core"><b>etcd</b><small>"지금 무엇이 어떻게 떠 있어야 하는가"를 적어 두는 저장소</small></div>
+        <div class="box core"><b>스케줄러</b><small>새 파드를 어느 노드에 올릴지 고른다</small></div>
+        <div class="box core"><b>컨트롤러</b><small>적힌 상태와 실제 상태가 다르면 맞춘다</small></div>
+      </div>
+    </div>
+    <div class="down">↓ 지시 &nbsp;&nbsp; ↑ 상태 보고</div>
+    <div class="nodes3">
+      <div class="node ui" style="--c:var(--ui)"><span class="nm">워커 노드 1</span><span class="pod tool">web</span><span class="pod tool">web</span><span class="pod data">pg</span><div class="cap3">kubelet: 이 노드의 파드를 띄우고 감시</div></div>
+      <div class="node ui" style="--c:var(--ui)"><span class="nm">워커 노드 2</span><span class="pod tool">web</span><span class="pod rule">job</span><div class="cap3">kubelet</div></div>
+      <div class="node ui" style="--c:var(--ui)"><span class="nm">워커 노드 3</span><span class="pod rule">job</span><span class="pod rule">job</span><div class="cap3">kubelet</div></div>
+    </div>
+    <div class="legend"><span><span class="pod tool">web</span>파드: 컨테이너를 담는 가장 작은 단위</span></div>
+  </div>
+  <div class="card scroll" style="margin-top:14px">
+    <table>
+      <tr><th style="width:120px">용어</th><th>뜻</th></tr>
+      <tr><td><b>클러스터</b></td><td>노드 여러 대를 하나로 묶은 전체</td></tr>
+      <tr><td><b>노드</b></td><td>서버 한 대 (물리 서버 또는 가상 머신). 자원을 나눈 조각이 아니라 서버 자체</td></tr>
+      <tr><td><b>파드(Pod)</b></td><td>쿠버네티스가 띄우는 가장 작은 단위. 보통 컨테이너 1개가 들어 있고, 자기 IP를 가짐. 죽으면 새 파드로 대체되고 IP도 바뀜</td></tr>
+      <tr><td><b>컨테이너</b></td><td>프로그램과 실행에 필요한 것을 묶은 것. Docker로 띄우던 그것</td></tr>
+      <tr><td><b>kubectl</b></td><td>사람이 쿠버네티스에 명령하는 도구 ("큐브컨트롤" 또는 "큐브시티엘")</td></tr>
+    </table>
+  </div>
+
+  <h2 id="s4"><span class="n">4</span>원하는 상태를 적는다</h2>
+  <p>쿠버네티스에서 가장 중요한 생각입니다. "이것을 실행해라"가 아니라 <b>"이런 상태여야 한다"</b>를 적어 두면, 쿠버네티스가 실제 상태를 거기에 계속 맞춥니다.</p>
+  <div class="card grid2">
+    <pre class="yaml"><span class="cm"># 01-web-deployment.yaml</span>
+apiVersion: apps/v1
+kind: <span class="hl">Deployment</span>
+metadata:
+  name: web
+spec:
+  <span class="hl">replicas: 3</span>
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      containers:
+        - name: whoami
+          <span class="hl">image: traefik/whoami:v1.10</span>
+          resources:
+            <span class="hl">requests</span>: { cpu: 50m, memory: 32Mi }
+            <span class="hl">limits</span>:   { cpu: 200m, memory: 64Mi }</pre>
+    <div class="ann">
+      <div><b>kind: Deployment</b><br>무엇을 만들 것인가. "같은 파드를 여러 개 유지해 달라"</div>
+      <div><b>replicas: 3</b><br>몇 개. 하나가 죽어 2개가 되면 쿠버네티스가 하나를 더 띄움</div>
+      <div><b>image</b><br>어떤 프로그램인가</div>
+      <div><b>requests / limits</b><br>자원을 얼마나 보장받고 얼마까지 쓸 수 있는가 (6절)</div>
+      <div style="border-color:var(--tool)"><span class="mono">kubectl apply -f 파일</span>로 제출합니다. 어느 노드에 올릴지는 적지 않았습니다.</div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>파드 하나가 죽었을 때</h3>
+    <div class="pipe">
+      <div class="st data"><b>적힌 상태</b><div class="ex">web 3개</div></div><div class="ar">≠</div>
+      <div class="st rule"><b>실제 상태</b><div class="ex"><span class="pod tool">web</span><span class="pod tool">web</span><span class="pod tool dead">web</span></div><small>2개</small></div><div class="ar">→</div>
+      <div class="st core"><b>컨트롤러가 알아챔</b><small>"하나 모자람"</small></div><div class="ar">→</div>
+      <div class="st tool"><b>새 파드를 띄움</b><div class="ex"><span class="pod tool">web</span><span class="pod tool">web</span><span class="pod tool new">web</span></div><small>다시 3개</small></div>
+    </div>
+    <p class="cap">사람이 아무것도 하지 않아도 됩니다. 이 비교와 맞추기가 끊임없이 돌고 있는 것이 쿠버네티스의 본체입니다.</p>
+  </div>
+
+  <h2 id="s5"><span class="n">5</span>자주 보는 오브젝트</h2>
+  <p>YAML의 <span class="mono">kind:</span>에 적는 것들입니다. 여덟 개만 알면 대부분의 설정 파일을 읽을 수 있습니다.</p>
+  <div class="card scroll">
+    <table>
+      <tr><th style="width:150px">오브젝트</th><th>하는 일</th><th>비유·예</th></tr>
+      <tr><td><b>Pod</b></td><td>컨테이너를 실행</td><td>일하는 사람 한 명</td></tr>
+      <tr><td><b>Deployment</b></td><td>같은 파드를 정한 개수만큼 유지, 버전 교체</td><td>웹 서버, API 서버처럼 계속 떠 있는 것</td></tr>
+      <tr><td><b>Service</b></td><td>파드들 앞에 고정된 이름과 주소를 주고 요청을 나눠 줌</td><td>대표 전화번호. 파드의 IP는 바뀌어도 이름은 그대로</td></tr>
+      <tr><td><b>Job</b></td><td>한 번 돌고 끝나는 작업. 실패하면 재시도</td><td>데이터 적재, 집계 배치</td></tr>
+      <tr><td><b>CronJob</b></td><td>정해진 시각마다 Job을 만듦</td><td>매일 02시 배치</td></tr>
+      <tr><td><b>ConfigMap · Secret</b></td><td>설정값과 비밀번호를 프로그램과 따로 보관</td><td>환경변수 파일. Secret은 비밀번호·키용</td></tr>
+      <tr><td><b>PersistentVolumeClaim</b></td><td>파드가 죽어도 남는 저장 공간을 요청</td><td>DB의 데이터 디스크</td></tr>
+      <tr><td><b>StatefulSet</b></td><td>이름과 디스크가 고정돼야 하는 파드들을 관리</td><td>Kafka, DB 클러스터</td></tr>
+      <tr><td><b>Namespace</b></td><td>클러스터 안을 칸으로 나눔</td><td>팀별, 환경별(개발·운영) 구분</td></tr>
+    </table>
+  </div>
+
+  <h2 id="s6"><span class="n">6</span>자원 관리</h2>
+  <p>컨테이너마다 숫자 두 개를 적습니다. 보신 영상(Prequal)이 다룬 문제가 여기서 나옵니다.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>requests: 최소 보장량</h3>
+      <p style="font-size:13.5px">"이만큼은 반드시 쓸 수 있어야 한다." 스케줄러가 <b>어느 노드에 올릴지 정할 때</b> 이 숫자를 봅니다. 노드의 남은 자리는 실제 사용량이 아니라 올라가 있는 파드들의 요청량 합으로 계산합니다.</p>
+      <div class="box data"><b>모자라면</b><small>어느 노드에도 자리가 없으면 파드가 <span class="mono">Pending</span> 상태로 남음</small></div>
+    </div>
+    <div class="card">
+      <h3>limits: 상한</h3>
+      <p style="font-size:13.5px">"이 이상은 쓰지 못한다." 자원 종류에 따라 넘었을 때 일어나는 일이 다릅니다.</p>
+      <div class="stackv">
+        <div class="box rule"><b>메모리를 넘으면</b><small>컨테이너가 강제 종료됨 (<span class="mono">OOMKilled</span>)</small></div>
+        <div class="box llm"><b>CPU를 넘으면</b><small>죽지는 않고 느려짐 (스로틀링)</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>노드 한 대의 CPU가 나뉘는 모습</h3>
+    <div class="nodes3" style="grid-template-columns:1fr 1fr">
+      <div class="node ui" style="--c:var(--ui)"><span class="nm">노드 A: 여유 있음</span>
+        <div style="font-size:12.5px">요청량의 합</div><div class="bar"><i style="width:40%;background:var(--tool)"></i><i style="width:20%;background:var(--data)"></i></div>
+        <div style="font-size:12.5px;margin-top:8px">실제 사용</div><div class="bar"><i style="width:55%;background:var(--tool)"></i><i style="width:15%;background:var(--data)"></i></div>
+        <div class="cap3">내 서비스(초록)가 보장량 40%를 넘어 55%까지 빌려 씀. 요청이 늘어도 버팀</div></div>
+      <div class="node rule" style="--c:var(--rule)"><span class="nm">노드 B: 옆 서비스가 다 씀</span>
+        <div style="font-size:12.5px">요청량의 합</div><div class="bar"><i style="width:40%;background:var(--tool)"></i><i style="width:60%;background:var(--data)"></i></div>
+        <div style="font-size:12.5px;margin-top:8px">실제 사용</div><div class="bar"><i style="width:40%;background:var(--tool)"></i><i style="width:60%;background:var(--data)"></i></div>
+        <div class="cap3">빌려 쓸 여유가 없음. 요청이 늘면 40%에서 막히고 혼자 느려짐</div></div>
+    </div>
+    <div class="legend"><span style="--c:var(--tool)"><i></i>내 서비스</span><span style="--c:var(--data)"><i></i>같은 노드의 다른 서비스</span></div>
+    <p class="cap">두 노드의 내 서비스는 CPU 사용률이 비슷해 보여도 처리 여력이 다릅니다. "CPU 사용률이 같으니 요청도 똑같이 보내자"가 통하지 않는 이유이고, Prequal이 CPU 대신 처리 중인 요청 수와 예상 지연을 직접 물어보는 이유입니다.</p>
+  </div>
+  <div class="card scroll" style="margin-top:14px">
+    <h3>파드 상태로 읽는 자원 문제</h3>
+    <table>
+      <tr><th style="width:170px">보이는 상태</th><th>뜻</th><th>볼 곳</th></tr>
+      <tr><td class="mono">Pending</td><td>올릴 노드를 못 찾음. 요청량이 너무 크거나 클러스터에 자리가 없음</td><td><span class="mono">kubectl describe pod</span>의 Events</td></tr>
+      <tr><td class="mono">OOMKilled</td><td>메모리 상한을 넘어 죽음</td><td><span class="mono">describe</span>의 Last State</td></tr>
+      <tr><td class="mono">CrashLoopBackOff</td><td>뜨자마자 죽기를 반복. 프로그램 오류나 설정 문제</td><td><span class="mono">kubectl logs</span></td></tr>
+      <tr><td class="mono">ImagePullBackOff</td><td>이미지를 못 받음. 이름이 틀렸거나 접근 권한이 없음</td><td><span class="mono">describe</span>의 Events</td></tr>
+      <tr><td class="mono">Evicted</td><td>노드의 자원이 모자라 쫓겨남</td><td><span class="mono">describe</span></td></tr>
+    </table>
+  </div>
+
+  <h2 id="s7"><span class="n">7</span>Docker Compose와 비교</h2>
+  <p><span class="mono">~/projects/practice/readonly-view</span>에서 PostgreSQL을 띄운 방식과 나란히 놓으면 이해가 쉽습니다.</p>
+  <div class="card scroll">
+    <table>
+      <tr><th></th><th>Docker Compose</th><th>쿠버네티스</th></tr>
+      <tr><td>대상</td><td>서버 1대</td><td>서버 여러 대</td></tr>
+      <tr><td>설정 파일</td><td><span class="mono">docker-compose.yml</span> 하나</td><td>오브젝트별 YAML 여러 개</td></tr>
+      <tr><td>띄우기</td><td class="mono">docker compose up -d</td><td class="mono">kubectl apply -f …</td></tr>
+      <tr><td>어디에 뜨는가</td><td>명령을 실행한 그 서버</td><td>쿠버네티스가 고른 노드</td></tr>
+      <tr><td>죽으면</td><td>같은 서버에서 재시작 (설정했을 때). 서버가 죽으면 끝</td><td>다른 노드에서도 다시 띄움</td></tr>
+      <tr><td>개수 늘리기</td><td>한 서버 안에서만</td><td>여러 노드에 걸쳐</td></tr>
+      <tr><td>데이터 보관</td><td><span class="mono">volumes</span> (그 서버의 디스크)</td><td>PersistentVolumeClaim</td></tr>
+      <tr><td>배우기</td><td>쉬움</td><td>개념이 많고 운영이 어려움</td></tr>
+    </table>
+  </div>
+
+  <h2 id="s8"><span class="n">8</span>데이터 엔지니어에게 닿는 곳</h2>
+  <p>클러스터를 직접 설치하고 운영하는 것은 보통 인프라(플랫폼·DevOps) 담당의 일입니다. 데이터 엔지니어는 <b>그 위에서 작업을 돌리는 사용자</b>로 만나는 경우가 많습니다.</p>
+  <div class="card scroll">
+    <table>
+      <tr><th style="width:170px">도구</th><th>쿠버네티스와 만나는 방식</th></tr>
+      <tr><td><b>Airflow</b></td><td>작업 하나를 파드 하나로 띄워 돌리는 방식이 있음 (KubernetesExecutor, KubernetesPodOperator). 작업마다 필요한 자원과 이미지를 따로 줄 수 있고, 끝나면 파드가 사라짐</td></tr>
+      <tr><td><b>Spark</b></td><td>일꾼(executor)을 파드로 띄움. 작업이 클 때만 일꾼을 늘렸다가 끝나면 돌려줌</td></tr>
+      <tr><td><b>Kafka</b></td><td>오퍼레이터(예: Strimzi)로 브로커 여러 대를 관리. 이름과 디스크가 고정돼야 해서 StatefulSet을 씀</td></tr>
+      <tr><td><b>Trino, Superset 등</b></td><td>Helm 차트(설치 꾸러미)로 한 번에 올리는 것이 보통</td></tr>
+      <tr><td><b>DB</b></td><td>쿠버네티스 밖에 따로 두는 경우가 많음. 데이터를 가진 프로그램은 옮기고 되살리기가 까다롭기 때문</td></tr>
+    </table>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="card">
+      <h3>알아 두면 좋은 수준</h3>
+      <ul style="font-size:13.5px;padding-left:18px;margin:0">
+        <li>파드, Deployment, Service, Job이 무엇인지 설명할 수 있다</li>
+        <li><span class="mono">kubectl get / describe / logs</span>로 내 작업의 상태를 본다</li>
+        <li><span class="mono">Pending</span>, <span class="mono">OOMKilled</span>의 뜻을 알고 Events를 읽는다</li>
+        <li>내 작업에 맞는 requests와 limits를 정한다</li>
+        <li>다른 사람이 쓴 YAML을 읽고 고칠 수 있다</li>
+        <li>비밀번호를 Secret으로 넘긴다</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>나중에 해도 되는 것</h3>
+      <ul style="font-size:13.5px;padding-left:18px;margin:0">
+        <li>클러스터 설치와 업그레이드</li>
+        <li>네트워크 구성 (CNI, Ingress, 네트워크 정책)</li>
+        <li>저장소 연결 (CSI, StorageClass)</li>
+        <li>권한 설계 (RBAC)</li>
+        <li>오퍼레이터 개발</li>
+        <li>모니터링 스택 구축</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 id="s9"><span class="n">9</span>명령 모음</h2>
+  <div class="card scroll">
+    <table>
+      <tr><th style="width:310px">명령</th><th>뜻</th></tr>
+      <tr><td class="mono">kubectl get nodes</td><td>노드 목록</td></tr>
+      <tr><td class="mono">kubectl get pods -o wide</td><td>파드 목록과 올라간 노드</td></tr>
+      <tr><td class="mono">kubectl get pods -A</td><td>모든 네임스페이스의 파드</td></tr>
+      <tr><td class="mono">kubectl describe pod 이름</td><td>파드의 자세한 상태와 Events. 문제가 생기면 가장 먼저 봄</td></tr>
+      <tr><td class="mono">kubectl logs 이름 [-f]</td><td>프로그램이 찍은 로그 (<span class="mono">-f</span>는 계속 따라 봄)</td></tr>
+      <tr><td class="mono">kubectl exec -it 이름 -- sh</td><td>파드 안에 들어가기</td></tr>
+      <tr><td class="mono">kubectl apply -f 파일</td><td>YAML에 적은 상태로 맞추기</td></tr>
+      <tr><td class="mono">kubectl delete -f 파일</td><td>YAML로 만든 것 지우기</td></tr>
+      <tr><td class="mono">kubectl scale deploy 이름 --replicas 5</td><td>개수 바꾸기</td></tr>
+      <tr><td class="mono">kubectl port-forward svc/이름 8080:80</td><td>내 PC의 8080을 클러스터 안의 서비스에 연결</td></tr>
+      <tr><td class="mono">kubectl top pods</td><td>파드별 실제 사용량</td></tr>
+    </table>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>실습</h3>
+    <p style="font-size:13.5px">이 폴더의 <span class="mono">README.md</span>에 노드 3대짜리 클러스터를 맥 안에 만들어 위 내용을 확인하는 실습이 있습니다. 이미 설치된 <span class="mono">minikube</span>를 씁니다.</p>
+    <table>
+      <tr><th>단계</th><th>확인하는 것</th><th>이 문서의 어디</th></tr>
+      <tr><td>2~4</td><td>3개 띄우기, 죽이면 되살아남, 개수 바꾸기</td><td>4절</td></tr>
+      <tr><td>5</td><td>고정된 이름으로 접속, 요청이 여러 파드로 나뉨</td><td>5절 Service</td></tr>
+      <tr><td>6~7</td><td>자리가 없으면 Pending, 메모리 상한을 넘으면 OOMKilled</td><td>6절</td></tr>
+      <tr><td>8</td><td>노드를 비우면 다른 노드로 옮겨 감</td><td>1절 자동 복구</td></tr>
+      <tr><td>9</td><td>Job과 CronJob</td><td>5절, 8절</td></tr>
+      <tr><td>10</td><td>PostgreSQL과 데이터 보관, Compose와 비교</td><td>7절</td></tr>
+    </table>
+    <p class="cap">실습 파일은 문법만 확인했고 클러스터에서 실행해 보지는 않았습니다.</p>
+  </div>
+
+  <h2 id="s10"><span class="n">10</span>이 과제에는</h2>
+  <div class="card">
+    <div class="grid2">
+      <div class="box data"><b>신흥MST 과제</b><small>통합 노드 1대, 공유 스토리지 1대. 띄울 프로그램이 몇 개 안 되고 자주 바뀌지 않음. 과제가 끝나면 신흥MST가 유지</small></div>
+      <div class="box tool"><b>맞는 것</b><small>Docker Compose 또는 서비스로 직접 설치. 서버가 한 대라 "어디에 올릴지"와 "다른 노드로 옮기기"가 의미 없음</small></div>
+    </div>
+    <p class="cap">쿠버네티스는 운영할 사람이 있어야 하는 도구입니다. 한 대짜리 환경에 올리면 얻는 것 없이 관리할 것만 늘어납니다. 관련 문서: <span class="mono">~/projects/mst/research/data-engineering-stack.html</span> 9~10절.</p>
+  </div>
+</main>
+</body>
+</html>
